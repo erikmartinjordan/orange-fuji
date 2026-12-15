@@ -952,4 +952,27 @@ test('Preview Toast Drag & Slide', () => {
   assert.ok(/Drag to Desktop/.test(previewToastSource), 'toast must hint that it can be dragged to Desktop');
 });
 
+test('Window Zoom Lock', () => {
+  assert.ok(
+    /function configureApplicationMenu\(\)[\s\S]*Menu\.setApplicationMenu\(Menu\.buildFromTemplate\(template\)\);/.test(mainSource),
+    'main process must install a custom application menu without zoom roles',
+  );
+  assert.ok(
+    !mainSource.includes("role: 'zoomIn'") && !mainSource.includes("role: 'zoomOut'") && !mainSource.includes("role: 'resetZoom'"),
+    'application menu must not expose page zoom roles',
+  );
+  assert.ok(
+    /function lockWindowZoom\(webContents\)[\s\S]*webContents\.setZoomFactor\(1\)[\s\S]*webContents\.setVisualZoomLevelLimits\(1, 1\)/.test(mainSource),
+    'every window must reset page zoom to 100% and block pinch zoom',
+  );
+  assert.ok(
+    /app\.on\('web-contents-created'[\s\S]*lockWindowZoom\(webContents\)[\s\S]*webContents\.on\('dom-ready'[\s\S]*lockWindowZoom\(webContents\)[\s\S]*webContents\.on\('did-finish-load'[\s\S]*lockWindowZoom\(webContents\)/.test(mainSource),
+    'window zoom lock must apply on creation and after each page load',
+  );
+  assert.ok(
+    /app\.whenReady\(\)\.then\(async \(\) => \{\s*configureApplicationMenu\(\);/.test(mainSource),
+    'application menu must be configured during startup',
+  );
+});
+
 run();
