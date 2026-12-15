@@ -25,6 +25,62 @@ if (process.platform === 'darwin') {
   app.commandLine.appendSwitch('log-level', '3');
 }
 
+// The default Electron menu exposes View -> Zoom In/Out, and Chromium persists
+// that page zoom per file URL. An accidental Cmd/Ctrl + shortcut would leave the
+// capture pill and editor UI permanently oversized across launches, so keep a
+// minimal menu without zoom/reload roles and force every window back to 100%.
+function configureApplicationMenu() {
+  const editSubmenu = [
+    { role: 'undo' },
+    { role: 'redo' },
+    { type: 'separator' },
+    { role: 'cut' },
+    { role: 'copy' },
+    { role: 'paste' },
+    { role: 'pasteAndMatchStyle' },
+    { role: 'delete' },
+    { role: 'selectAll' },
+  ];
+  const template = [];
+  if (process.platform === 'darwin') {
+    template.push({
+      label: app.name,
+      submenu: [
+        { role: 'about' },
+        { type: 'separator' },
+        { role: 'hide' },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        { role: 'quit' },
+      ],
+    });
+  }
+  template.push({ label: 'Edit', submenu: editSubmenu });
+  template.push({
+    label: 'Window',
+    submenu: process.platform === 'darwin'
+      ? [{ role: 'minimize' }, { role: 'zoom' }, { role: 'close' }]
+      : [{ role: 'minimize' }, { role: 'close' }],
+  });
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+function lockWindowZoom(webContents) {
+  if (!webContents || webContents.isDestroyed()) return;
+  try { webContents.setZoomFactor(1); } catch (_) {}
+  try {
+    const visualZoom = webContents.setVisualZoomLevelLimits(1, 1);
+    if (visualZoom && typeof visualZoom.catch === 'function') visualZoom.catch(() => {});
+  } catch (_) {}
+}
+
+app.on('web-contents-created', (_event, webContents) => {
+  lockWindowZoom(webContents);
+  webContents.on('dom-ready', () => lockWindowZoom(webContents));
+  webContents.on('did-finish-load', () => lockWindowZoom(webContents));
+});
+
 let mainWindow = null;
 let captureWindows = [];
 let captureEscapeShortcutRegistered = false;
@@ -4506,6 +4562,7 @@ async function computeMacPermissionBlocking() {
 }
 
 app.whenReady().then(async () => {
+  configureApplicationMenu();
   ensureLocalLicenseSettings();
   void maybeSendUsagePing();
   setupRecordingDisplayMediaHandler();
